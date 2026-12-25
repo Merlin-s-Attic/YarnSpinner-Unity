@@ -688,6 +688,10 @@ namespace Yarn.Unity
 
         private async YarnTask OnCommandReceivedAsync(Command command)
         {
+            // Another dialogue may be running (or none at all) by the time this
+            // content finishes, so check the token of the dialogue that ran it.
+            var dialogueToken = dialogueCancellationSource?.Token ?? CancellationToken.None;
+
             CommandDispatchResult dispatchResult = this.CommandDispatcher.DispatchCommand(command.Text, this);
 
             var parts = SplitCommandText(command.Text);
@@ -738,7 +742,7 @@ namespace Yarn.Unity
             }
 
             // Continue the Dialogue, unless dialogue cancellation was requested.
-            if (dialogueCancellationSource?.IsCancellationRequested ?? false)
+            if (dialogueToken.IsCancellationRequested)
             {
                 return;
             }
@@ -753,7 +757,11 @@ namespace Yarn.Unity
 
         private async YarnTask OnLineReceivedAsync(Line line)
         {
-            var localisedLine = await LineProvider.GetLocalizedLineAsync(line, dialogueCancellationSource?.Token ?? CancellationToken.None);
+            // Another dialogue may be running (or none at all) by the time this
+            // content finishes, so check the token of the dialogue that ran it.
+            var dialogueToken = dialogueCancellationSource?.Token ?? CancellationToken.None;
+
+            var localisedLine = await LineProvider.GetLocalizedLineAsync(line, dialogueToken);
             localisedLine.Source = this;
 
             if (localisedLine == LocalizedLine.InvalidLine)
@@ -763,7 +771,7 @@ namespace Yarn.Unity
 
             await RunLocalisedLine(localisedLine);
 
-            if (dialogueCancellationSource?.IsCancellationRequested == false)
+            if (!dialogueToken.IsCancellationRequested)
             {
                 Dialogue.Continue();
             }
@@ -880,6 +888,10 @@ namespace Yarn.Unity
 
         private async YarnTask OnOptionsReceivedAsync(OptionSet options)
         {
+            // Another dialogue may be running (or none at all) by the time this
+            // content finishes, so check the token of the dialogue that ran it.
+            var dialogueToken = dialogueCancellationSource?.Token ?? CancellationToken.None;
+
             // if we have an existing cancellation and hurry up source we want to clean those up first.
             currentOptionsCancellationSource?.Dispose();
             currentOptionsHurryUpSource?.Dispose();
@@ -976,7 +988,7 @@ namespace Yarn.Unity
 
             currentOptionsCancellationSource.Dispose();
 
-            if (dialogueCancellationSource?.IsCancellationRequested ?? false)
+            if (dialogueToken.IsCancellationRequested)
             {
                 // We received a request to cancel dialogue while waiting for a
                 // choice. Stop here, and do not provide it to the Dialogue.
@@ -1007,7 +1019,7 @@ namespace Yarn.Unity
                 }
             }
 
-            if (dialogueCancellationSource?.IsCancellationRequested ?? false)
+            if (dialogueToken.IsCancellationRequested)
             {
                 // Our dialogue has been cancelled. Don't continue the dialogue.
                 return;
